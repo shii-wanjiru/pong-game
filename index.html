@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pong</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: #101820;
+      color: #f2f5f7;
+      font-family: system-ui, sans-serif;
+    }
+
+    main {
+      width: min(92vw, 800px);
+      text-align: center;
+    }
+
+    h1 {
+      margin: 0 0 12px;
+      letter-spacing: 0.12em;
+    }
+
+    .scoreboard {
+      display: flex;
+      justify-content: center;
+      gap: 48px;
+      margin-bottom: 12px;
+      font-size: 1.4rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      border: 2px solid #f2f5f7;
+      background: #071116;
+      cursor: none;
+      touch-action: none;
+    }
+
+    p {
+      color: #bdc8ce;
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>PONG</h1>
+    <div class="scoreboard" aria-label="Score">
+      <span>You: <span id="player-score">0</span></span>
+      <span>Computer: <span id="computer-score">0</span></span>
+    </div>
+    <canvas id="game" width="800" height="500" aria-label="Pong game"></canvas>
+    <p>Move your paddle with the mouse or ↑ / ↓ keys. Click the game to serve.</p>
+  </main>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const playerScoreEl = document.getElementById("player-score");
+    const computerScoreEl = document.getElementById("computer-score");
+
+    const paddle = { width: 12, height: 90, speed: 6 };
+    const player = { x: 24, y: 205, ...paddle };
+    const computer = { x: canvas.width - 36, y: 205, ...paddle };
+    const ball = { x: canvas.width / 2, y: canvas.height / 2, radius: 9, vx: 5, vy: 3 };
+
+    const keys = new Set();
+    let playerScore = 0;
+    let computerScore = 0;
+    let lastTime = 0;
+    let waitingToServe = true;
+
+    function resetBall(direction) {
+      ball.x = canvas.width / 2;
+      ball.y = canvas.height / 2;
+      ball.vx = 5 * direction;
+      ball.vy = Math.random() * 4 - 2;
+      waitingToServe = true;
+    }
+
+    function movePlayerTo(clientY) {
+      const bounds = canvas.getBoundingClientRect();
+      const scaleY = canvas.height / bounds.height;
+      player.y = (clientY - bounds.top) * scaleY - player.height / 2;
+      player.y = Math.max(0, Math.min(canvas.height - player.height, player.y));
+    }
+
+    canvas.addEventListener("pointermove", (event) => movePlayerTo(event.clientY));
+    canvas.addEventListener("pointerdown", () => {
+      waitingToServe = false;
+    });
+
+    window.addEventListener("keydown", (event) => {
+      if (["ArrowUp", "ArrowDown", " "].includes(event.key)) event.preventDefault();
+      keys.add(event.key);
+      if (event.key === " ") waitingToServe = false;
+    });
+
+    window.addEventListener("keyup", (event) => keys.delete(event.key));
+    window.addEventListener("blur", () => keys.clear());
+
+    function update(delta) {
+      const step = Math.min(delta / 16.67, 2);
+
+      if (keys.has("ArrowUp")) player.y -= player.speed * step;
+      if (keys.has("ArrowDown")) player.y += player.speed * step;
+      player.y = Math.max(0, Math.min(canvas.height - player.height, player.y));
+
+      // The computer tracks the ball, with limited speed to keep the game playable.
+      const computerTarget = ball.y - computer.height / 2;
+      const computerStep = 4.2 * step;
+      computer.y += Math.max(-computerStep, Math.min(computerStep, computerTarget - computer.y));
+      computer.y = Math.max(0, Math.min(canvas.height - computer.height, computer.y));
+
+      if (waitingToServe) return;
+
+      ball.x += ball.vx * step;
+      ball.y += ball.vy * step;
+
+      // Top and bottom wall collisions.
+      if (ball.y - ball.radius <= 0 || ball.y + ball.radius >= canvas.height) {
+        ball.vy *= -1;
+        ball.y = Math.max(ball.radius, Math.min(canvas.height - ball.radius, ball.y));
+      }
+
+      // Paddle collisions; adjust the angle based on where the ball hits.
+      for (const [bat, direction] of [[player, 1], [computer, -1]]) {
+        const overlapsX =
+          ball.x + ball.radius >= bat.x &&
+          ball.x - ball.radius <= bat.x + bat.width;
+        const overlapsY =
+          ball.y + ball.radius >= bat.y &&
+          ball.y - ball.radius <= bat.y + bat.height;
+
+        if (overlapsX && overlapsY && ball.vx * direction < 0) {
+          const hitPosition = (ball.y - (bat.y + bat.height / 2)) / (bat.height / 2);
+          ball.vx = direction * Math.min(Math.abs(ball.vx) * 1.05, 9);
+          ball.vy = hitPosition * 5;
+          ball.x = direction > 0
+            ? bat.x + bat.width + ball.radius
+            : bat.x - ball.radius;
+        }
+      }
+
+      // A point is scored when the ball passes a paddle.
+      if (ball.x + ball.radius < 0) {
+        computerScore++;
+        computerScoreEl.textContent = computerScore;
+        resetBall(1);
+      } else if (ball.x - ball.radius > canvas.width) {
+        playerScore++;
+        playerScoreEl.textContent = playerScore;
+        resetBall(-1);
+      }
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Dashed center line.
+      ctx.fillStyle = "#52616a";
+      for (let y = 0; y < canvas.height; y += 24) {
+        ctx.fillRect(canvas.width / 2 - 1, y, 2, 12);
+      }
+
+      // Paddles and ball.
+      ctx.fillStyle = "#f2f5f7";
+      ctx.fillRect(player.x, player.y, player.width, player.height);
+      ctx.fillRect(computer.x, computer.y, computer.width, computer.height);
+      ctx.beginPath();
+      ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (waitingToServe) {
+        ctx.fillStyle = "#bdc8ce";
+        ctx.font = "16px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("Click or press Space to serve", canvas.width / 2, canvas.height - 24);
+      }
+    }
+
+    function gameLoop(timestamp) {
+      const delta = lastTime ? timestamp - lastTime : 16.67;
+      lastTime = timestamp;
+      update(delta);
+      draw();
+      requestAnimationFrame(gameLoop);
+    }
+
+    draw();
+    requestAnimationFrame(gameLoop);
+  </script>
+</body>
+</html>

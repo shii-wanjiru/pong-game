@@ -1,0 +1,40 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background: #101820;
+  color: #f2f5f7;
+  font-family: system-ui, sans-serif;
+}
+
+main {
+  width: min(92vw, 800px);
+  text-align: center;
+}
+
+.scoreboard {
+  display: flex;
+  justify-content: center;
+  gap: 48px;
+  margin-bottom: 12px;
+  font-size: 1.4rem;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 2px solid #f2f5f7;
+  background: #071116;
+  cursor: none;
+  touch-action: none;
+}
+
+p {
+  color: #bdc8ce;
+}
